@@ -4,7 +4,7 @@
    - 이론: 가로 2쪽 펼침(1쪽 보기 전환) · 기출 743문제 회독 · 오답노트 · Firebase 동기화 */
 'use strict';
 
-const V = '20261213g';
+const V = '20261213h';
 /* 책 원본(31MB)은 내용이 그대로라 따로 잡아 둔 버전을 쓴다 — 앱만 고칠 때마다 다시 받지 않도록 */
 const BOOKV = '20261213a';
 const BOOK_PARTS = ['book.part1', 'book.part2'];
@@ -172,11 +172,17 @@ let navTick = 0;
 
 function posSnapshot() {
   if (S.view === 'set') return null;
+  /* 과년도 기출(회차 목록 cbt · 회차 풀이 ex)은 보던 회차를 ex 에 함께 적어 어느 기기에서든 이어 본다 */
+  if (S.view === 'cbt' || S.view === 'ex') {
+    const x = window.CBT ? CBT.snapshot() : null;
+    if (!x) return null;
+    return { view: S.view, page: S.page, unitId: '', ex: x.ex, qid: S.lastQid || '', cyc: S.cycle, spreadMode: S.spread, updatedAt: Date.now() };
+  }
   const o = { view: S.view, page: S.page, unitId: '', qid: S.lastQid || '', cyc: S.cycle, spreadMode: S.spread, updatedAt: Date.now() };
   if (S.view === 'quiz') { o.unitId = S.part || ''; const p = PART[S.part]; if (p) o.page = p.start; }
   return o;
 }
-const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc].join('|');
+const posSignature = o => [o.view, o.page, o.unitId, o.qid, o.cyc, o.ex || ''].join('|');
 
 function schedulePosSave(delay) {
   if (!unlocked || S.view === 'set') return;
@@ -229,7 +235,7 @@ function markQuizPos(qid) {
 /* 스크롤로 지나간 마지막 문제 카드를 위치로 (기출·오답노트) */
 let quizScrollTimer = null;
 function trackQuizPos() {
-  if (!unlocked || (S.view !== 'quiz' && S.view !== 'wrong')) return;
+  if (!unlocked || (S.view !== 'quiz' && S.view !== 'wrong' && S.view !== 'ex')) return;
   const cards = $$('.qcard');
   if (!cards.length) return;
   const bar = $('#bar');
@@ -270,6 +276,17 @@ async function resumePosition() {
     /* 카드가 늦게 자리 잡는 경우를 위해 한 번 더 맞춘다 */
     if (o.qid) { setTimeout(() => scrollToQid(o.qid), 60); setTimeout(() => scrollToQid(o.qid), 400); setTimeout(() => scrollToQid(o.qid), 900); }
     toast(`${SUBJ_NAME[sk] || ''} PART ${pad2(p.no)} 기출부터 이어서 봅니다`);
+    return;
+  }
+  if (o.view === 'cbt' || o.view === 'ex') {
+    const r = window.CBT ? CBT.applyPos(o) : null;      /* ex 회차를 먼저 정한 뒤 화면을 그린다 */
+    if (!r) return;
+    S.view = o.view; S.lastQid = o.qid || '';
+    posHoldUntil = Date.now() + 3000;
+    render();
+    posSig = posSignature(posSnapshot());
+    if (o.qid) { setTimeout(() => scrollToQid(o.qid), 60); setTimeout(() => scrollToQid(o.qid), 400); setTimeout(() => scrollToQid(o.qid), 900); }
+    toast(r.msg);
     return;
   }
   if (o.view === 'wrong') {
@@ -477,6 +494,7 @@ function lockNow(reason) {
   const st = $('#stage'); if (st) st.innerHTML = '';
   const bar = $('#bar'); if (bar) bar.hidden = true;
   S.q = {}; S.stars = {}; S.part = null; S.page = 1; S.filters = {}; S.cycle = 1; S.lastQid = '';
+  if (window.CBT) CBT.wipe();                        /* 과년도 회차·회독·별표·메모도 메모리에서 지운다 */
   S.view = 'lib';
   document.documentElement.classList.remove('dark');   // 잠금 화면은 항상 평범한 흰 404 페이지
   $('#gate').hidden = false;
@@ -681,11 +699,13 @@ function render() {
   else if (S.view === 'read') stage.innerHTML = viewRead();
   else if (S.view === 'quiz') stage.innerHTML = viewQuizSec();
   else if (S.view === 'wrong') stage.innerHTML = viewWrong();
+  else if (S.view === 'cbt') stage.innerHTML = CBT.viewRounds();
+  else if (S.view === 'ex') stage.innerHTML = CBT.viewExam();
   else if (S.view === 'set') stage.innerHTML = viewSet();
   window.scrollTo(0, 0);
   afterRender();
   /* 다른 기기 위치로 연 직후 동기화 등으로 다시 그려질 때 그 자리를 지킨다 */
-  if (posHoldUntil > Date.now() && S.lastQid && (S.view === 'quiz' || S.view === 'wrong')) {
+  if (posHoldUntil > Date.now() && S.lastQid && (S.view === 'quiz' || S.view === 'wrong' || S.view === 'ex')) {
     setTimeout(() => scrollToQid(S.lastQid), 80);
   }
 }
@@ -728,9 +748,12 @@ function afterRender() {
     if (bp) bp.hidden = true;
     renderQuizList();
   } else if (S.view === 'wrong') { bar.textContent = '오답노트'; if (bp) bp.hidden = true; }
+  else if (S.view === 'cbt') { bar.textContent = '과년도 기출'; if (bp) bp.hidden = true; }
+  else if (S.view === 'ex') { bar.textContent = CBT.examTitle(); if (bp) bp.hidden = true; }
   else if (S.view === 'set') { bar.textContent = '설정'; if (bp) bp.hidden = true; }
   else { bar.textContent = '전기기사 필기 치트키'; if (bp) bp.hidden = true; }
   bindCommon();
+  if (window.CBT) CBT.after();          /* 과년도 회차 풀이는 그릴 때 목록을 채운다 */
 }
 
 /* ── 서재 ── */
@@ -766,6 +789,8 @@ function viewLib() {
         <button class="btn ghost" id="lockBtn2">잠그기</button>
       </div>
     </div>
+    ${window.CBT ? CBT.libSection() : ''}
+
     <div class="sec-h"><b>과목</b><span class="rule"></span><span class="subj-pct" id="syncState">${escapeHtml(syncLabel)}</span></div>
     <div class="lib-grid">${subs}</div>
   </div>`;
@@ -957,6 +982,7 @@ function renderQuizList() {
 
 /* ── 오답노트 ── */
 function viewWrong() {
+  if (window.CBT && CBT.wrongScope() === 'cbt') return CBT.wrongView();
   const f = S.filters['__wrong'] || 'wrong';
   const cyc = f.charAt(0) === 'c' ? parseInt(f.slice(1), 10) : 0;
   const picked = QALL.filter(q => {
@@ -986,11 +1012,13 @@ function viewWrong() {
     });
   }
   return `<div class="quiz-sec">
-    <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length}문제</span></div>
+    <div class="quiz-hd"><span class="kh">오답</span><h2>오답노트</h2><span class="cnt">${picked.length + (window.CBT && CBT.wrongScope() === 'both' ? CBT.wrongTotal() : 0)}문제</span></div>
     <div class="quiz-sub">틀린 문제(✕)와 애매한 문제(△)를 함께 모아 이어서 풀 수 있어요.</div>
+    ${window.CBT ? CBT.wrongTabs() : ''}
     <div class="filters">${chips}</div>
     ${CYC_LEGEND}
     ${body}
+    ${window.CBT && CBT.wrongScope() === 'both' ? CBT.wrongBody() : ''}
   </div>`;
 }
 
@@ -1055,6 +1083,7 @@ function bindCommon() {
     openPage(p.start);
   });
   $$('.cyclebar .seg button').forEach(b => b.onclick = () => {
+    if (!b.dataset.cy) return;                      /* 과년도 기출 싸이클은 cbt.js가 맡는다 */
     S.cycle = parseInt(b.dataset.cy, 10);
     $$('.cyclebar .seg button').forEach(x => x.classList.toggle('on', x === b));
     refreshFilterCounts();
@@ -1311,6 +1340,16 @@ S.q = {};
 S.stars = {};
 
 function boot() {
+  if (window.CBT) CBT.init({
+    store: 'memory',                              /* 공용 PC: localStorage에 아무 흔적도 남기지 않는다 */
+    getCycle: () => S.cycle,
+    setCycle: n => { S.cycle = n; },
+    view: () => S.view,
+    setView: v => { if (!unlocked) return; navTick++; closeDrawer(); S.view = v; render(); schedulePosSave(); },
+    render: () => { if (unlocked) render(); },
+    saveState: () => { },
+    toast: m => toast(m)
+  });
   $('#bar').hidden = true;
   const form = $('#gateForm');
   if (form) form.addEventListener('submit', e => {
