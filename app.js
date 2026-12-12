@@ -4,7 +4,7 @@
    - 이론: 가로 2쪽 펼침(1쪽 보기 전환) · 기출 743문제 회독 · 오답노트 · Firebase 동기화 */
 'use strict';
 
-const V = '20261213f';
+const V = '20261213g';
 /* 책 원본(31MB)은 내용이 그대로라 따로 잡아 둔 버전을 쓴다 — 앱만 고칠 때마다 다시 받지 않도록 */
 const BOOKV = '20261213a';
 const BOOK_PARTS = ['book.part1', 'book.part2'];
@@ -40,7 +40,7 @@ const S = {
   fontScale: 1,
   cycle: 1,
   filters: {},
-  spread: 2,            // 1 | 2
+  spread: 2,            // 1 | 2 | 3 (한 화면에 펼칠 쪽 수)
   zoom: 1,              // 1 = 화면맞춤
   lastQid: ''           // 마지막으로 보던·누른 문제 (이어보기)
 };
@@ -250,7 +250,7 @@ async function resumePosition() {
   if (o.view === 'read') {
     const p = clamp(parseInt(o.page, 10) || 1, 1, BOOK.pages);
     const sp = parseInt(o.spreadMode, 10);
-    if (sp === 1 || sp === 2) S.spread = sp;
+    if (sp >= 1 && sp <= 3) S.spread = sp;
     S.page = p; S.view = 'read';
     posHoldUntil = Date.now() + 3000;
     render();
@@ -573,7 +573,9 @@ function sheetAvail() {
 }
 
 function visiblePages() {
-  return S.spread === 2 ? [S.page, S.page + 1] : [S.page];
+  const out = [];
+  for (let i = 0; i < S.spread; i++) out.push(S.page + i);
+  return out;
 }
 
 async function paintSpread() {
@@ -583,8 +585,8 @@ async function paintSpread() {
   if (!box || !leaves.length || !BOOK.doc) return;
   const pages = visiblePages();
   const gap = 14;
-  const cols = S.spread;
-  const wMax = cols === 2 ? Math.max(80, (box.w - gap) / 2) : box.w;
+  const cols = clamp(S.spread, 1, 3);
+  const wMax = Math.max(80, (box.w - gap * (cols - 1)) / cols);
   const fit = Math.min(wMax / BOOK.w, box.h / BOOK.h);
   const scale = fit * S.zoom;
   const cssW = Math.max(60, Math.round(BOOK.w * scale));
@@ -647,7 +649,7 @@ function openPage(n) {
 }
 function goPages(delta) {
   if (S.view !== 'read') return;
-  const step = S.spread === 2 ? 2 : 1;
+  const step = clamp(S.spread, 1, 3);
   const next = clamp(S.page + delta * step, 1, BOOK.pages);
   if (next === S.page) return;
   navTick++;
@@ -695,12 +697,12 @@ function afterRender() {
   const wb = $('#wrongBtn'); if (wb) wb.classList.toggle('on', S.view === 'wrong');
   const rt = $('#readTools'); if (rt) rt.hidden = S.view !== 'read';
   if (S.view === 'read') {
-    const info = PART_OF_PAGE[S.page] || PART_OF_PAGE[S.page + 1];
+    const info = visiblePages().map(n => PART_OF_PAGE[n]).find(Boolean) || null;
     bar.textContent = info ? SUBJ_NAME[info.subj] : '치트키 27';
     if (bp) {
       bp.hidden = false;
       const pages = visiblePages().filter(n => n <= BOOK.pages);
-      bp.textContent = pages.length > 1 ? `${pages[0]}–${pages[1]} / ${BOOK.pages}` : `${pages[0]} / ${BOOK.pages}`;
+      bp.textContent = pages.length > 1 ? `${pages[0]}–${pages[pages.length - 1]} / ${BOOK.pages}` : `${pages[0]} / ${BOOK.pages}`;
     }
     /* 한 줄 상단 바의 이론 도구 상태 맞추기 */
     const part = info ? PART[`${info.subj}#${info.part}`] : null;
@@ -717,7 +719,7 @@ function afterRender() {
     const pf = $('#pzFit'); if (pf) pf.disabled = Math.abs(S.zoom - 1) < 0.001;
     const sp = $('#sidePrev'), sn = $('#sideNext');
     if (sp) sp.disabled = S.page <= 1;
-    if (sn) sn.disabled = S.page >= BOOK.pages;
+    if (sn) sn.disabled = S.page + clamp(S.spread, 1, 3) - 1 >= BOOK.pages;
     paintSpread();
   } else if (S.view === 'quiz') {
     const p = S.part ? PART[S.part] : null;
@@ -772,7 +774,7 @@ function viewLib() {
 /* ── 이론(2쪽 펼침) ── */
 function viewRead() {
   const pages = visiblePages();
-  const info = PART_OF_PAGE[S.page] || PART_OF_PAGE[S.page + 1] || null;
+  const info = visiblePages().map(n => PART_OF_PAGE[n]).find(Boolean) || null;
   const part = info ? PART[`${info.subj}#${info.part}`] : null;
   const rail = part ? `<aside class="prail" aria-label="이 페이지 정보">
       <div class="rk">${escapeHtml(SUBJ_NAME[info.subj])} · Ch ${pad2(info.ch)}</div>
@@ -788,13 +790,14 @@ function viewRead() {
         <button class="btn sm" id="railNext">뒤 ›</button>
       </div>
       <button class="btn ghost sm rtoc" id="railToc">목차 열기</button>
-    </aside>` : `<aside class="prail"><div class="rk">치트키 27</div><h3>${S.page}–${Math.min(S.page + 1, BOOK.pages)}쪽</h3><div class="rm">표지·간지처럼 PART 정보가 없는 쪽이에요.</div><button class="btn ghost sm rtoc" id="railToc2">목차 열기</button></aside>`;
+    </aside>` : `<aside class="prail"><div class="rk">치트키 27</div><h3>${pages.length > 1 ? `${pages[0]}–${pages[pages.length - 1]}` : pages[0]}쪽</h3><div class="rm">표지·간지처럼 PART 정보가 없는 쪽이에요.</div><button class="btn ghost sm rtoc" id="railToc2">목차 열기</button></aside>`;
   return `<div class="reader">
     <div class="pagecol">
       <div class="sheet" id="sheet">
         <div class="spread" id="spread">
           <div class="leaf" data-slot="0"><canvas aria-label="${pages[0]}쪽"></canvas></div>
-          <div class="leaf" data-slot="1" ${S.spread === 1 ? 'hidden' : ''}><canvas aria-label="${pages[1] || ''}쪽"></canvas></div>
+          <div class="leaf" data-slot="1" ${S.spread < 2 ? 'hidden' : ''}><canvas aria-label="${pages[1] || ''}쪽"></canvas></div>
+          <div class="leaf" data-slot="2" ${S.spread < 3 ? 'hidden' : ''}><canvas aria-label="${pages[2] || ''}쪽"></canvas></div>
         </div>
       </div>
       <button class="sidenav prev" id="sidePrev" aria-label="이전 쪽">‹</button>
@@ -1011,6 +1014,7 @@ function viewSet() {
       <span class="seg" id="spSeg">
         <button data-sp="1" class="${S.spread === 1 ? 'on' : ''}">1쪽</button>
         <button data-sp="2" class="${S.spread === 2 ? 'on' : ''}">2쪽 펼침</button>
+        <button data-sp="3" class="${S.spread === 3 ? 'on' : ''}">3쪽 펼침</button>
       </span></div>
     <div class="set-row"><b>회독 동기화</b><span class="subj-pct" id="setSync">${escapeHtml(syncLabel)}</span></div>
     <div class="set-row"><b>이론 쪽수</b><span class="subj-pct">${BOOK.pages}쪽 · 메모리에만 있음</span></div>
@@ -1188,7 +1192,7 @@ function setZoom(z) {
   paintSpread();
 }
 function setSpread(n) {
-  S.spread = n === 1 ? 1 : 2;
+  S.spread = n === 3 ? 3 : (n === 1 ? 1 : 2);
   navTick++;
   $$('#spreadSeg button').forEach(b => b.classList.toggle('on', parseInt(b.dataset.sp, 10) === S.spread));
   if (S.view === 'read') { S.page = clamp(S.page, 1, BOOK.pages); render(); schedulePosSave(); }
@@ -1217,7 +1221,7 @@ async function printCurrent() {
   try {
     const pages = visiblePages().filter(n => n <= BOOK.pages);
     holder = document.createElement('div');
-    holder.className = 'printsheet' + (pages.length === 1 ? ' single' : '');
+    holder.className = 'printsheet' + (pages.length === 1 ? ' single' : '') + (pages.length === 3 ? ' three' : '');
     holder.setAttribute('aria-hidden', 'true');
     const row = document.createElement('div');
     row.className = 'psrow';
@@ -1232,7 +1236,7 @@ async function printCurrent() {
     document.body.appendChild(holder);
     styleEl = document.createElement('style');
     styleEl.id = 'printPageSize';
-    styleEl.textContent = pages.length === 1 ? '@page{size:A4 portrait;margin:12mm}' : '@page{size:A4 landscape;margin:8mm}';
+    styleEl.textContent = pages.length === 1 ? '@page{size:A4 portrait;margin:12mm}' : '@page{size:A4 landscape;margin:6mm}';
     document.head.appendChild(styleEl);
     document.body.classList.add('printing');
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));

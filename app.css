@@ -181,7 +181,7 @@ img{max-width:100%}
 .mini-bar i{display:block;height:100%;background:var(--coral);border-radius:3px}
 .card-plain{cursor:default}
 
-/* ── 이론 보기(2쪽 펼침) ── */
+/* ── 이론 보기(1·2·3쪽 펼침) ── */
 .reader{height:100%;display:grid;grid-template-columns:minmax(0,1fr) var(--rail)}
 .pagecol{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column}
 .pghead{display:none}
@@ -207,7 +207,7 @@ img{max-width:100%}
   scrollbar-width:thin;
 }
 :root.dark .sheet{background:radial-gradient(900px 400px at 50% 0%, #241F1E 0%, transparent 70%), var(--paper)}
-.spread{margin:auto;display:flex;gap:12px;align-items:flex-start}
+.spread{margin:auto;display:flex;gap:14px;align-items:flex-start}
 .leaf{
   position:relative;background:#fff;border-radius:4px;flex:0 0 auto;
   box-shadow:0 2px 16px rgba(60,40,35,.16), 0 0 0 1px rgba(60,40,35,.07), 0 1px 3px rgba(60,40,35,.08)
@@ -470,4 +470,6 @@ img{max-width:100%}
   .printsheet .psrow{display:flex;gap:5mm;justify-content:center;align-items:flex-start;break-inside:avoid}
   .printsheet canvas{display:block;height:190mm;width:auto;max-width:calc((100% - 5mm) / 2);break-inside:avoid}
   .printsheet.single canvas{height:262mm;width:auto;max-width:100%}
+  .printsheet.three .psrow{gap:4mm}
+  .printsheet.three canvas{height:136mm;max-width:calc((100% - 8mm) / 3)}
 }
