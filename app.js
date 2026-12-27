@@ -5,7 +5,7 @@
    - 이론: 기본 1쪽 보기(2쪽 펼침 전환) · 인쇄 · 기출 743문제 회독 · 오답노트 · Firebase 동기화 */
 'use strict';
 
-const V = '20261226d';
+const V = '20261227a';
 /* 책 원본(31MB)은 내용이 그대로라 따로 잡아 둔 버전을 쓴다 — 앱만 고칠 때마다 다시 받지 않도록 */
 const BOOKV = '20261217a';
 const BOOK_PARTS = ['book.part1', 'book.part2'];
@@ -737,15 +737,15 @@ function lockNow(reason) {
   setGateMsg('');
   setProgress(null, null);
   gateBusy(false);
-  console.log('[ebook] locked · memory cleared' + (reason === 'auto' ? ' (idle 10min)' : ''));
+  console.log('[ebook] locked · memory cleared' + (reason === 'auto' ? ' (idle 2min)' : ''));
 }
 
-/* ─────────────────── 10분 무조작 자동 잠금 ─────────────────── */
-/* 잠금을 푼 뒤 10분 동안 마우스·터치·키보드·스크롤 움직임이 없으면 잠그기(lockNow)를 스스로 실행한다.
+/* ─────────────────── 2분 무조작 자동 잠금 ─────────────────── */
+/* 잠금을 푼 뒤 2분 동안 마우스·터치·키보드·스크롤 움직임이 없으면 잠그기(lockNow)를 스스로 실행한다.
    - 이벤트는 초당 1회만 타이머를 다시 걸도록 스로틀링한다(움직임 자체는 매번 기록).
    - 브라우저가 백그라운드 탭의 setTimeout을 늦추므로 실제 시각(lastActiveAt)으로 다시 판정하고,
-     탭이 다시 보일 때도 지난 시간을 확인해 10분이 넘었으면 바로 잠근다. */
-const IDLE_LOCK_MS = 600000;
+     탭이 다시 보일 때도 지난 시간을 확인해 2분이 넘었으면 바로 잠근다. */
+const IDLE_LOCK_MS = 120000;
 const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'pointerdown', 'keydown', 'wheel', 'touchstart', 'scroll'];
 let lastActiveAt = 0;
 let idleTimer = null;
